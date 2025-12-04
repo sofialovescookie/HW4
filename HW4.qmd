@@ -1,0 +1,116 @@
+---
+title: "HW4"
+format: html
+editor: visual
+---
+
+```{r}
+## Setup
+#install.packages("RedditExtractoR")
+library(RedditExtractoR)
+library(tidyverse)
+library(stringr)
+library(tidytext)
+library(lubridate)
+
+```
+
+```{r}
+## Data 
+
+anime <- read_csv("entertainment_anime.csv")
+
+```
+
+```{r}
+## Data Cleaning (renaming columns)
+anime_clean <- anime %>% 
+  rename(
+    comment   = `1`,
+    author_id = `2`,
+    subreddit = `3`,
+    category  = `4`,
+    timestamp = `5`,
+    author    = `6`,
+    score1    = `7`,
+    score2    = `8`,
+    score3    = `9`,
+    score4    = `10`,
+    score5    = `11`
+  )
+```
+
+```{r}
+## Clean and Prepare Comments
+comments_clean <- anime_clean %>%
+  filter(!is.na(comment)) %>%
+  mutate(comment = str_squish(comment))
+# This dataset contains informal fan discussions about anime, so the text includes slang, links, and conversational phrasing typical of Reddit comments.
+```
+
+```{r}
+##Save Dataset to RDS
+saveRDS(comments_clean, "anime_comments_clean.rds")
+```
+
+```{r}
+## Tokenize and Remove Stopwords
+data(stop_words)
+
+tokens <- comments_clean %>%
+  unnest_tokens(word, comment) %>%
+  anti_join(stop_words, by = "word")
+```
+
+```{r}
+##Top Words
+word_freq <- tokens %>%
+  count(word, sort = TRUE)
+
+head(word_freq, 20)
+# Frequent words such as “episode,” “anime,” and “character” reflect users actively discussing shows, reacting to plot points, and sharing opinions typical of fandom communities.
+```
+
+=
+
+```{r}
+## Sentiment Analysis
+#install.packages("textdata")
+library(textdata)
+afinn <- get_sentiments("afinn")
+
+sentiment_scores <- tokens %>%
+  inner_join(afinn, by = "word") %>%
+  summarize(mean_sentiment = mean(value, na.rm = TRUE))
+
+sentiment_scores
+#The slightly positive mean sentiment (~0.15) suggests that users often express enthusiasm or enjoyment about shows, even when critiques appear in the discussion.
+```
+
+```{r}
+##Bigram Analysis
+bigrams <- comments_clean %>%
+  unnest_tokens(bigram, comment, token = "ngrams", n = 2) %>%
+  separate(bigram, into = c("w1", "w2"), remove = FALSE) %>%
+  filter(!w1 %in% stop_words$word,
+         !w2 %in% stop_words$word)
+
+bigram_freq <- bigrams %>%
+  count(bigram, sort = TRUE)
+
+head(bigram_freq, 20)
+# Bigram patterns like “started watching” and specific show names indicate users frequently discuss episodes, recommendations, and reactions to key characters or arcs.
+```
+
+```{r}
+##User-Level Analysis
+some_user <- comments_clean %>%
+filter(author == "Redire77")
+
+user_tokens <- some_user %>%
+unnest_tokens(word, comment) %>%
+anti_join(stop_words, by = "word")
+
+head(user_tokens %>% count(word, sort = TRUE), 20)
+#This user’s top words does not suggest anything meaningful about their activity on this subreddit thread.
+```
